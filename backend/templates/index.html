@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sefirah_Eye Benchmark</title>
+    <!-- Load Tailwind & Chart.js -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Configure Tailwind -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: { light: 'rgb(192, 252, 50)', DEFAULT: 'rgb(163, 230, 53)', dark: 'rgb(132, 204, 22)' },
+                        cpu: 'rgb(163, 230, 53)', mem: 'rgb(34, 211, 238)', disk: 'rgb(236, 72, 153)',
+                        concurrency: 'rgb(250, 204, 21)', // amber-300
+                        bgdark: { 900: '#111111', 950: '#0A0A0A' }
+                    },
+                    fontFamily: { 'sans': ['Inter', 'ui-sans-serif'], 'mono': ['ui-monospace', 'SFMono-Regular'] },
+                }
+            }
+        }
+    </script>
+
+    <style>
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        .spinner { animation: spin 1s linear infinite; }
+        .score-glow { text-shadow: 0 0 20px rgba(163, 230, 53, 0.9), 0 0 30px rgba(132, 204, 22, 0.8); }
+        body {
+            background-color: #0A0A0A;
+            background-image: linear-gradient(rgba(163, 230, 53, 0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(163, 230, 53, 0.1) 1px, transparent 1px);
+            background-size: 2rem 2rem;
+        }
+        .card {
+            background-color: rgba(10, 10, 10, 0.7); backdrop-filter: blur(12px);
+            border-width: 1px; border-color: rgba(163, 230, 53, 0.2);
+            transition: all 0.3s ease;
+        }
+        .card:hover { border-color: rgba(163, 230, 53, 0.4); }
+        .history-item {
+            border-color: rgba(163, 230, 53, 0.2);
+            transition: all 0.2s ease;
+        }
+        .history-item:hover {
+            background-color: rgba(163, 230, 53, 0.1);
+            border-color: rgba(163, 230, 53, 0.4);
+        }
+    </style>
+</head>
+<body class="text-slate-200 font-sans p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto"> <!-- Wider layout -->
+        <!-- Header -->
+        <header class="flex flex-col sm:flex-row justify-between items-center mb-8 pb-4 border-b border-lime-500/20">
+            <h1 class="text-3xl font-bold text-primary-DEFAULT tracking-tight flex items-center gap-3 mb-4 sm:mb-0">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-8 h-8 opacity-80"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 16.5V21m3.75-18v1.5m0 16.5V21m-7.5 0h7.5M12 12h.008v.008H12V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm-.375 3.75h.008v.008H12v-.008Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm-.375 3.75h.008v.008H12v-.008Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" /></svg>
+                Sefirah_Eye 
+            </h1>
+            <button id="run-button" class="bg-primary-dark text-bgdark-950 font-bold py-2 px-6 rounded-lg transition-all duration-300 flex items-center shadow-lg shadow-primary-dark/20 hover:bg-primary-light hover:shadow-primary-light/30">
+                <svg id="spinner" class="spinner h-5 w-5 mr-3 text-bgdark-950 hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                <span id="button-text">Run Benchmark</span>
+            </button>
+        </header>
+
+        <!-- Status Message -->
+        <div id="status-message" class="card bg-red-900/50 border-red-700 text-red-200 px-4 py-3 rounded-lg relative mb-6 hidden" role="alert">
+            <strong class="font-bold">Benchmark Error!</strong>
+            <span class="block sm:inline" id="error-text">Something went wrong.</span>
+        </div>
+
+        <!-- 3-column layout -->
+        <main class="grid lg:grid-cols-3 gap-6">
+            
+            <!-- Left Column: Total Score, Chart, & Insights -->
+            <div class="lg:col-span-1 space-y-6">
+                <!-- Total Score -->
+                <div class="card p-8 rounded-xl shadow-2xl">
+                    <div class="text-center">
+                        <h2 class="text-lg font-semibold text-slate-400 mb-2 uppercase tracking-wider">OS Performance Index</h2>
+                        <div id="total-score" class="text-7xl font-bold text-primary-DEFAULT score-glow">0.00</div>
+                    </div>
+                </div>
+                
+                <!-- Radar Chart -->
+                <div class="card p-6 rounded-xl shadow-lg">
+                    <h3 class="text-xl font-semibold mb-3 text-center text-slate-300">Performance Profile</h3>
+                    <div class="relative h-64 md:h-80"><canvas id="scoreChart"></canvas></div>
+                </div>
+
+                <!-- Insights Card -->
+                <div id="insights-card" class="card p-6 rounded-xl shadow-lg hidden">
+                    <h3 class="text-xl font-semibold mb-4 text-center text-slate-300">Analysis & Insights</h3>
+                    <ul id="insights-list" class="space-y-3"></ul>
+                </div>
+            </div>
+
+            <!-- Middle Column: Component Scores -->
+            <div class="lg:col-span-1 space-y-6">
+                <!-- System Info Card -->
+                <div class="card p-6 rounded-xl shadow-lg">
+                    <h3 class="text-xl font-semibold mb-3 flex items-center gap-3 text-slate-200">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6 text-slate-400"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0V12a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 12V5.25" /></svg>
+                        System Information
+                    </h3>
+                    <div id="system-info-loader" class="text-slate-400 text-sm">Loading specs...</div>
+                    <div id="system-info-content" class="space-y-2 text-sm text-slate-400 hidden">
+                        <p class="flex justify-between">OS: <span id="sys-os" class="font-medium text-slate-200 font-mono text-right">...</span></p>
+                        <p class="flex justify-between">CPU: <span id="sys-cpu" class="font-medium text-slate-200 font-mono text-right">...</span></p>
+                        <p class="flex justify-between">Cores: <span id="sys-cores" class="font-medium text-slate-200 font-mono text-right">...</span></p>
+                        <p class="flex justify-between">Memory: <span id="sys-ram" class="font-medium text-slate-200 font-mono text-right">...</span></p>
+                    </div>
+                </div>
+
+                <!-- CPU Score -->
+                <div class="card p-6 rounded-xl shadow-lg">
+                    <h3 class="text-xl font-semibold mb-3 flex items-center gap-3 text-slate-200">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6 text-cpu"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3v11.25A2.25 2.25 0 0 0 6 16.5h12A2.25 2.25 0 0 0 20.25 14.25V3M3.75 3H5.25m-1.5 0V3.75m0 11.25H5.25m-1.5 0V15m16.5-1.5V3.75m0 11.25V15m0-11.25H18.75m1.5 0V3.75M6 16.5v-1.5m12 1.5v-1.5m-12 0h12M6 16.5H4.5v1.5m1.5-1.5H6m12 1.5H18v-1.5m1.5 1.5H18M9 12.75h6m-6 3h6m-3-3v3M3 16.5h18" /></svg>
+                        CPU Score
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-3">Tests raw calculation speed (single-core) and OS task scheduling (multi-core).</p>
+                    <div id="cpu-score" class="text-5xl font-bold text-cpu mb-4">0.00</div>
+                    <div class="space-y-2 text-sm text-slate-400">
+                        <p class="flex justify-between">Single-Core Time: <span id="cpu-single-duration" class="font-medium text-slate-200 font-mono">0.00s</span></p>
+                        <p class="flex justify-between">Multi-Core Time: <span id="cpu-multi-duration" class="font-medium text-slate-200 font-mono">0.00s</span></p>
+                        <p class="flex justify-between">Cores Tested: <span id="cpu-cores" class="font-medium text-slate-200 font-mono">0</span></p>
+                        <!-- --- BUGFIX --- Added the missing span with id 'cpu-usage' -->
+                        <p class="flex justify-between">System Usage: <span id="cpu-usage" class="font-medium text-slate-200 font-mono">0.0%</span></p>
+                    </div>
+                </div>
+
+                <!-- Memory Score -->
+                <div class="card p-6 rounded-xl shadow-lg">
+                    <h3 class="text-xl font-semibold mb-3 flex items-center gap-3 text-slate-200">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6 text-mem"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15a4.5 4.5 0 0 0 4.5 4.5H18a3.75 3.75 0 0 0 1.332-7.257 3 3 0 0 0-3.758-3.758A3 3 0 0 0 12 6.086A4.5 4.5 0 0 0 7.5 3 4.5 4.5 0 0 0 3 7.5c0 1.906.917 3.65 2.36 4.761V15Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M12 12.75h.008v.008H12v-.008Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 13.5h.008v.008H16.5v-.008Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5h.008v.008H16.5v-.008Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 13.5h.008v.008H7.5v-.008Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 10.5h.008v.008H7.5v-.008Z" /></svg>
+                        Memory Score
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-3">Tests memory allocation speed and checks current system RAM pressure.</p>
+                    <div id="mem-score" class="text-5xl font-bold text-mem mb-4">0.00</div>
+                    <div class="space-y-2 text-sm text-slate-400">
+                        <p class="flex justify-between">Allocation Time: <span id="mem-duration" class="font-medium text-slate-200 font-mono">0.00s</span></p>
+                        <p class="flex justify-between">Allocated: <span id="mem-alloc" class="font-medium text-slate-200 font-mono">0MB</span></p>
+                        <p class="flex justify-between">System Usage: <span id="mem-percent" class="font-medium text-slate-200 font-mono">0.0%</span></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: More Scores & History -->
+            <div class="lg:col-span-1 space-y-6">
+                <!-- Disk Score -->
+                <div class="card p-6 rounded-xl shadow-lg">
+                    <h3 class="text-xl font-semibold mb-3 flex items-center gap-3 text-slate-200">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6 text-disk"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375" /></svg>
+                        Disk Score
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-3">Tests large file speed (sequential) and application speed (random IOPS).</p>
+                    <div id="disk-score" class="text-5xl font-bold text-disk mb-4">0.00</div>
+                    <div class="space-y-2 text-sm text-slate-400">
+                        <p class="flex justify-between">Sequential Write: <span id="disk-write" class="font-medium text-slate-200 font-mono">0.00s</span></p>
+                        <p class="flex justify-between">Sequential Read: <span id="disk-read" class="font-medium text-slate-200 font-mono">0.00s</span></p>
+                        <p class="flex justify-between">Random Read IOPS: <span id="disk-iops" class="font-medium text-slate-200 font-mono">0</span></p>
+                    </div>
+                </div>
+
+                <!-- Concurrency Score -->
+                <div class="card p-6 rounded-xl shadow-lg">
+                    <h3 class="text-xl font-semibold mb-3 flex items-center gap-3 text-slate-200">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6 text-concurrency"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 7.5l3 2.25-3 2.25m4.5 0h3m-3 8.25h3m1.5-12.75l3 2.25-3 2.25M17.25 7.5h3M14.25 15.75h3M14.25 19.5h3" /></svg>
+                        Concurrency Score
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-3">Tests OS ability to bypass the Python GIL using Multi-Processing vs. Threading.</p>
+                    <div id="concurrency-score" class="text-5xl font-bold text-concurrency mb-4">0.00</div>
+                    <div class="space-y-2 text-sm text-slate-400">
+                        <p class="flex justify-between">Thread Pool Time: <span id="con-thread-time" class="font-medium text-slate-200 font-mono">0.00s</span></p>
+                        <p class="flex justify-between">Process Pool Time: <span id="con-process-time" class="font-medium text-slate-200 font-mono">0.00s</span></p>
+                        <p class="flex justify-between">Process Speedup: <span id="con-speedup" class="font-medium text-slate-200 font-mono">0.0x</span></p>
+                    </div>
+                </div>
+
+                <!-- Run History Card -->
+                <div class="card p-6 rounded-xl shadow-lg">
+                    <h3 class="text-xl font-semibold mb-4 text-center text-slate-300">Run History</h3>
+                    <div id="history-loader" class="text-slate-400 text-sm text-center">Loading history...</div>
+                    <div id="history-list" class="space-y-2 max-h-60 overflow-y-auto pr-2">
+                        <!-- JS will populate this -->
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // Get all the elements
+        const runButton = document.getElementById('run-button');
+        const buttonText = document.getElementById('button-text');
+        const spinner = document.getElementById('spinner');
+        const statusMessage = document.getElementById('status-message');
+        const errorText = document.getElementById('error-text');
+        const totalScoreEl = document.getElementById('total-score');
+        const sysInfoLoader = document.getElementById('system-info-loader');
+        const sysInfoContent = document.getElementById('system-info-content');
+        const sysOsEl = document.getElementById('sys-os');
+        const sysCpuEl = document.getElementById('sys-cpu');
+        const sysCoresEl = document.getElementById('sys-cores');
+        const sysRamEl = document.getElementById('sys-ram');
+        const cpuScoreEl = document.getElementById('cpu-score');
+        const cpuSingleDurationEl = document.getElementById('cpu-single-duration');
+        const cpuMultiDurationEl = document.getElementById('cpu-multi-duration');
+        const cpuCoresEl = document.getElementById('cpu-cores');
+        // --- BUGFIX --- Get the correct ID from the HTML
+        const cpuUsageEl = document.getElementById('cpu-usage');
+        const memScoreEl = document.getElementById('mem-score');
+        const memDurationEl = document.getElementById('mem-duration');
+        const memAllocEl = document.getElementById('mem-alloc');
+        const memPercentEl = document.getElementById('mem-percent');
+        const diskScoreEl = document.getElementById('disk-score');
+        const diskWriteEl = document.getElementById('disk-write');
+        const diskReadEl = document.getElementById('disk-read');
+        const diskIopsEl = document.getElementById('disk-iops');
+        const concurrencyScoreEl = document.getElementById('concurrency-score');
+        const conThreadTimeEl = document.getElementById('con-thread-time');
+        const conProcessTimeEl = document.getElementById('con-process-time');
+        const conSpeedupEl = document.getElementById('con-speedup');
+        const insightsCardEl = document.getElementById('insights-card');
+        const insightsListEl = document.getElementById('insights-list');
+        const historyLoaderEl = document.getElementById('history-loader');
+        const historyListEl = document.getElementById('history-list');
+        
+        let myChart;
+        const themeColors = tailwind.config.theme.extend.colors;
+
+        // Event Listeners
+        runButton.addEventListener('click', runBenchmark);
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchSystemInfo();
+            fetchHistory();
+        });
+
+        // Fetch Static System Info
+        async function fetchSystemInfo() {
+            try {
+                const response = await fetch('/get_system_info');
+                if (!response.ok) throw new Error('Failed to load system info');
+                const data = await response.json();
+                
+                sysOsEl.textContent = data.os;
+                sysCpuEl.textContent = data.cpu.substring(0, 25) + '...';
+                sysCoresEl.textContent = data.cores;
+                sysRamEl.textContent = `${data.ram_gb} GB`;
+                
+                sysInfoLoader.classList.add('hidden');
+                sysInfoContent.classList.remove('hidden');
+            } catch (error) {
+                console.error('Failed to fetch system info:', error);
+                sysInfoLoader.textContent = 'Error loading specs.';
+            }
+        }
+
+        // Fetch Benchmark History
+        async function fetchHistory() {
+            try {
+                historyLoaderEl.textContent = 'Loading history...';
+                const response = await fetch('/get_history');
+                if (!response.ok) throw new Error('Failed to load history');
+                const historyData = await response.json();
+                
+                historyListEl.innerHTML = '';
+                if (historyData.length === 0) {
+                    historyLoaderEl.textContent = 'No past runs found.';
+                    return;
+                }
+                historyLoaderEl.classList.add('hidden');
+
+                historyData.forEach(run => {
+                    const item = document.createElement('button');
+                    item.className = 'history-item w-full flex justify-between items-center p-2 rounded-md border text-left cursor-pointer';
+                    item.innerHTML = `
+                        <span class="text-sm text-slate-400">${run.date}</span>
+                        <span class="font-bold text-lg text-primary-light">${run.score.toFixed(2)}</span>
+                    `;
+                    item.onclick = () => loadLogDetail(run.id);
+                    historyListEl.appendChild(item);
+                });
+            } catch (error) {
+                console.error('Failed to fetch history:', error);
+                historyLoaderEl.textContent = 'Error loading history.';
+            }
+        }
+
+        // Load a specific log file
+        async function loadLogDetail(logId) {
+            setLoading(true);
+            try {
+                const response = await fetch(`/get_log_detail?id=${logId}`);
+                if (!response.ok) {
+                    const errorData = await response.text();
+                    throw new Error(`Server error: ${response.status} ${response.statusText}. ${errorData}`);
+                }
+                const data = await response.json();
+                updateUI(data); 
+            } catch (error) {
+                console.error('Benchmark failed:', error);
+                showError(error.message);
+            } finally {
+                setLoading(false);
+            }
+        }
+        
+        // Main Benchmark Function
+        async function runBenchmark() {
+            setLoading(true);
+            try {
+                const response = await fetch('/run');
+                if (!response.ok) {
+                    const errorData = await response.text();
+                    throw new Error(`Server error: ${response.status} ${response.statusText}. ${errorData}`);
+                }
+                const data = await response.json();
+                updateUI(data);
+                fetchHistory(); // Refresh history after new run
+            } catch (error) {
+                console.error('Benchmark failed:', error);
+                showError(error.message);
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        function setLoading(isLoading) {
+            if (isLoading) {
+                runButton.disabled = true;
+                runButton.classList.add('opacity-50', 'cursor-not-allowed');
+                spinner.classList.remove('hidden');
+                buttonText.textContent = 'Running...';
+                statusMessage.classList.add('hidden');
+                insightsCardEl.classList.add('hidden');
+                
+                totalScoreEl.textContent = "...";
+                cpuScoreEl.textContent = "...";
+                memScoreEl.textContent = "...";
+                diskScoreEl.textContent = "...";
+                concurrencyScoreEl.textContent = "...";
+            } else {
+                runButton.disabled = false;
+                runButton.classList.remove('opacity-50', 'cursor-not-allowed');
+                spinner.classList.add('hidden');
+                buttonText.textContent = 'Run Benchmark';
+            }
+        }
+        
+        function showError(message) {
+            errorText.textContent = message;
+            statusMessage.classList.remove('hidden');
+        }
+
+        // --- BUGFIX --- This function is now robust and handles missing data
+        function updateUI(data) {
+            // --- BUGFIX --- Cleaned up data extraction
+            const scoreData = data.score;
+            const resultsData = data.results;
+
+            if (!scoreData || !resultsData) {
+                showError("Received invalid data from server report.");
+                return;
+            }
+            
+            const scores = scoreData.component_scores || {};
+            
+            // --- Populate Scores (Safely) ---
+            // Use (value || 0) to prevent 'undefined' from breaking toFixed()
+            totalScoreEl.textContent = (scoreData.total_score || 0).toFixed(2);
+            cpuScoreEl.textContent = (scores.cpu || 0).toFixed(2);
+            memScoreEl.textContent = (scores.memory || 0).toFixed(2);
+            diskScoreEl.textContent = (scores.disk || 0).toFixed(2);
+            concurrencyScoreEl.textContent = (scores.concurrency || 0).toFixed(2);
+            
+            // --- Populate CPU (Safely) ---
+            if (resultsData.cpu) {
+                if (resultsData.cpu.single_core && !resultsData.cpu.single_core.error) {
+                    cpuSingleDurationEl.textContent = `${(resultsData.cpu.single_core.duration || 0).toFixed(2)}s`;
+                    cpuUsageEl.textContent = `${(resultsData.cpu.single_core.cpu_usage || 0).toFixed(1)}%`;
+                }
+                if (resultsData.cpu.multi_core && !resultsData.cpu.multi_core.error) {
+                    cpuMultiDurationEl.textContent = `${(resultsData.cpu.multi_core.duration || 0).toFixed(2)}s`;
+                    cpuCoresEl.textContent = resultsData.cpu.multi_core.cores_tested || 0;
+                }
+            }
+            
+            // --- Populate Memory (Safely) ---
+            if (resultsData.memory && !resultsData.memory.error) {
+                memDurationEl.textContent = `${(resultsData.memory.duration || 0).toFixed(2)}s`;
+                memAllocEl.textContent = `${resultsData.memory.allocated_mb || 0}MB`;
+                memPercentEl.textContent = `${(resultsData.memory.percent || 0).toFixed(1)}%`;
+            }
+            
+            // --- Populate Disk (Safely) ---
+            if (resultsData.disk) {
+                if (resultsData.disk.sequential && !resultsData.disk.sequential.error) {
+                    diskWriteEl.textContent = `${(resultsData.disk.sequential.write_time || 0).toFixed(2)}s`;
+                    diskReadEl.textContent = `${(resultsData.disk.sequential.read_time || 0).toFixed(2)}s`;
+                }
+                if (resultsData.disk.random && !resultsData.disk.random.error) {
+                    diskIopsEl.textContent = (resultsData.disk.random.iops || 0).toLocaleString();
+                }
+            }
+
+            // --- Populate Concurrency (Safely) ---
+            if (resultsData.concurrency && !resultsData.concurrency.error) {
+                conThreadTimeEl.textContent = `${(resultsData.concurrency.thread_time || 0).toFixed(2)}s`;
+                conProcessTimeEl.textContent = `${(resultsData.concurrency.process_time || 0).toFixed(2)}s`;
+                conSpeedupEl.textContent = `${(resultsData.concurrency.process_speedup_x || 0).toFixed(1)}x`;
+            }
+            
+            // --- Draw Chart (Safely) ---
+            // Pass 0 if a score is missing
+            drawChart(
+                scores.cpu || 0, 
+                scores.memory || 0, 
+                scores.disk || 0, 
+                scores.concurrency || 0
+            );
+
+            // --- Populate Insights (Safely) ---
+            if (scoreData.insights) {
+                insightsListEl.innerHTML = ''; // Clear old insights
+                Object.entries(scoreData.insights).forEach(([key, value]) => {
+                    const li = document.createElement('li');
+                    li.className = 'flex items-start gap-3';
+                    li.innerHTML = `
+                        <span class="text-primary-DEFAULT mt-1.5">&gt;</span>
+                        <span class="text-slate-300">${value}</span>
+                    `;
+                    insightsListEl.appendChild(li);
+                });
+                insightsCardEl.classList.remove('hidden');
+            }
+        }
+        
+        // --- Chart Drawing Function (Now handles 3 or 4 components) ---
+        function drawChart(cpu, mem, disk, concurrency) {
+            const ctx = document.getElementById('scoreChart').getContext('2d');
+            if (myChart) { myChart.destroy(); }
+
+            // --- BUGFIX --- Adapt labels and data based on what's available
+            let labels = ['CPU', 'Memory', 'Disk'];
+            let data = [cpu, mem, disk];
+            
+            // Only add Concurrency if it's present (score > 0)
+            if (concurrency > 0) {
+                labels.push('Concurrency');
+                data.push(concurrency);
+            }
+
+            myChart = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Component Score', data: data, fill: true,
+                        backgroundColor: 'rgba(163, 230, 53, 0.2)', borderColor: 'rgb(163, 230, 53)',
+                        pointBackgroundColor: 'rgb(163, 230, 53)', pointBorderColor: '#fff',
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        r: {
+                            angleLines: { color: 'rgba(163, 230, 53, 0.2)' },
+                            grid: { color: 'rgba(163, 230, 53, 0.2)' },
+                            pointLabels: { color: 'rgb(226, 232, 240)', font: { size: 14 } },
+                            suggestedMin: 0, suggestedMax: 100,
+                            ticks: { backdropColor: 'transparent', color: 'rgba(226, 232, 240, 0.5)', stepSize: 25 }
+                        }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
+
+

@@ -1,0 +1,66 @@
+--- Sefirah_Eye Project ---
+
+Log files
+
+This is the most important one for your project.
+
+It prevents any of your benchmark results from being committed.
+
+/logs/
+
+Temporary benchmark files
+
+This ignores the temp file created by disk_test.py
+
+temp_benchmark_file.txt
+
+--- Python ---
+
+Virtual Environments
+
+Ignores the folder where all your libraries (like Flask, psutil) are installed.
+
+/venv/
+/.venv/
+/env/
+/.env/
+/activate
+*.egg-info/
+.installed.cfg
+
+Python cache files
+
+Ignores the compiled Python files your OS creates.
+
+pycache/
+*.py[cod]
+*$py.class
+
+Environment variables
+
+Ignores any file holding secret keys or local configs.
+
+.env
+.env.*
+config.ini
+
+--- IDE & OS ---
+
+Common IDE folders
+
+.vscode/
+.idea/
+*.swp
+*.swo
+
+macOS
+
+.DS_Store
+.AppleDouble
+.LSOverride
+
+Windows
+
+Thumbs.db
+ehthumbs.db
+Desktop.ini
